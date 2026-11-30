@@ -89,3 +89,7 @@ To reproduce all experiments end-to-end on Kaggle (free T4 GPU, ~5 minutes):
 
 ## License
 Released under the [MIT License](LICENSE).
+
+## Citation
+If you use FloodLens-BD in your research, please cite:
+- **DOI:** [10.5281/zenodo.24690530](https://doi.org/10.5281/zenodo.24690530)
