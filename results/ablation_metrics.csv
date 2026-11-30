@@ -1,0 +1,4 @@
+model,channels,iou,f1,precision,recall,urban_fpr
+Pure-SAR Baseline (2ch),2,0.388,0.5591,0.3894,0.991,0.0
+BiTemporal SAR (4ch),4,0.6526,0.7898,0.6591,0.9852,0.0004
+FloodLens-BD Physics-Guided (8ch),8,0.7912,0.8835,0.8169,0.9619,0.0

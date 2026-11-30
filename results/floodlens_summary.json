@@ -1,0 +1,54 @@
+{
+  "aoi": "Feni_Cumilla_Bangladesh_Aug2024",
+  "bbox": [
+    91.22,
+    22.88,
+    91.55,
+    23.18
+  ],
+  "pre_dates": "2024-07-01/2024-08-10",
+  "flood_dates": "2024-08-20/2024-09-05",
+  "ablation": [
+    {
+      "model": "Pure-SAR Baseline (2ch)",
+      "channels": 2,
+      "iou": 0.388,
+      "f1": 0.5591,
+      "precision": 0.3894,
+      "recall": 0.991,
+      "urban_fpr": 0.0
+    },
+    {
+      "model": "BiTemporal SAR (4ch)",
+      "channels": 4,
+      "iou": 0.6526,
+      "f1": 0.7898,
+      "precision": 0.6591,
+      "recall": 0.9852,
+      "urban_fpr": 0.0004
+    },
+    {
+      "model": "FloodLens-BD Physics-Guided (8ch)",
+      "channels": 8,
+      "iou": 0.7912,
+      "f1": 0.8835,
+      "precision": 0.8169,
+      "recall": 0.9619,
+      "urban_fpr": 0.0
+    }
+  ],
+  "impact": {
+    "total_flooded_km2": 57.76,
+    "total_flooded_ha": 5775.5,
+    "flooded_cropland_ha": 5701.6,
+    "flooded_builtup_ha": 0.2
+  },
+  "osm_facilities_audited": {
+    "total": 92,
+    "school": 60,
+    "hospital": 18,
+    "college": 11,
+    "clinic": 3,
+    "at_risk": 0
+  }
+}

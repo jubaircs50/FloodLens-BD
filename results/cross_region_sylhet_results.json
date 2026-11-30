@@ -1,0 +1,30 @@
+{
+  "zero_shot_sylhet_jun2024": [
+    {
+      "model": "Pure-SAR Baseline (2ch)",
+      "iou": 0.0424,
+      "f1": 0.0813,
+      "precision": 0.9748,
+      "recall": 0.0424,
+      "urban_fpr": 0.0
+    },
+    {
+      "model": "BiTemporal SAR (4ch)",
+      "iou": 0.0332,
+      "f1": 0.0643,
+      "precision": 0.975,
+      "recall": 0.0333,
+      "urban_fpr": 0.002
+    },
+    {
+      "model": "FloodLens-BD Physics-Guided (8ch)",
+      "iou": 0.0006,
+      "f1": 0.0013,
+      "precision": 0.8182,
+      "recall": 0.0006,
+      "urban_fpr": 0.001
+    }
+  ],
+  "feni_osm_total": 92,
+  "feni_osm_at_risk": 0
+}

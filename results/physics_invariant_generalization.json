@@ -1,0 +1,24 @@
+{
+  "feni_indomain_fixed_physics": {
+    "iou": 0.6932,
+    "f1": 0.8188,
+    "precision": 0.6976,
+    "recall": 0.991,
+    "urban_fpr": 0.0
+  },
+  "sylhet_zeroshot_zscore_old": {
+    "model": "FloodLens-BD Physics-Guided (8ch)",
+    "iou": 0.0006,
+    "f1": 0.0013,
+    "precision": 0.8182,
+    "recall": 0.0006,
+    "urban_fpr": 0.001
+  },
+  "sylhet_zeroshot_fixed_physics_new": {
+    "iou": 0.8073,
+    "f1": 0.8934,
+    "precision": 0.8074,
+    "recall": 0.9999,
+    "urban_fpr": 0.0323
+  }
+}
