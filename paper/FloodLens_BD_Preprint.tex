@@ -1,0 +1,213 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[a4paper,margin=20mm,columnsep=6mm]{geometry}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parskip}{3pt plus 1pt minus 1pt}
+\captionsetup{font=small,labelfont=bf}
+
+\title{\vspace{-0.8cm}\large\bfseries FloodLens-BD: Physics-Guided Sentinel-1 SAR Flood Mapping and Cross-Basin Generalization in Bangladesh}
+
+\author{%
+  \normalsize Md Jubair Alam\\[2pt]
+  \small Independent Researcher, Dhaka, Bangladesh\\
+  \small \texttt{https://github.com/jubaircs50/FloodLens-BD} \quad | \quad DOI: \texttt{10.5281/zenodo.24690530}
+}
+
+\date{\small November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Optical satellite imagery is usually blocked by heavy cloud cover during monsoon floods in Bangladesh, so C-band Synthetic Aperture Radar (SAR) from Sentinel-1 is the main practical data source for rapid flood mapping. In practice, however, simple U-Net models trained on raw SAR backscatter often confuse permanent water or flat urban surfaces with new floodwater, and they can fail badly when applied to a different river basin. In this technical report, I present \textbf{FloodLens-BD}, an open pipeline that streams Sentinel-1 RTC (VV/VH), Copernicus 30\,m DEM, and ESA WorldCover 10\,m data from the Microsoft Planetary Computer STAC API without requiring private credentials. Using a strict North-train / South-test spatial split on the August 2024 Feni--Cumilla flash flood, an 8-channel U-Net with radar-physics and terrain features reaches 79.12\% IoU (88.35\% F1, 0.00\% urban false-positive rate), compared to 38.80\% IoU for a 2-channel single-date SAR baseline and 65.26\% IoU for a 4-channel bi-temporal baseline. When I tested the same Feni-trained model zero-shot on the June 2024 Sylhet--Sunamganj Haor flood, per-scene Z-score normalization caused IoU to drop to 0.06\% because widespread flooding in the Haor shifted the scene mean backscatter. Replacing per-scene Z-scoring with fixed physical scaling in decibel and terrain units restored zero-shot Sylhet IoU to 80.73\% (89.34\% F1) without retraining, with a drop in in-domain Feni IoU from 79.12\% to 69.32\%. Overlaying ESA WorldCover and OpenStreetMap data on the Feni--Cumilla prediction gives 57.76\,km$^2$ of flooded area (98.7\% cropland) and 0 at-risk facilities out of 92 mapped schools, colleges, clinics, and hospitals.
+\end{abstract}
+
+\section{Introduction}
+
+Bangladesh experienced two very different monsoon flood events in 2024. In June 2024, prolonged seasonal waterlogging covered large parts of the low-lying Sylhet--Sunamganj Haor basin. Two months later, in August 2024, a fast-moving flash flood hit the eastern Feni--Cumilla region. During peak flooding in both regions, optical sensors such as Sentinel-2 were mostly obscured by clouds, making all-weather C-band SAR from Sentinel-1 the primary way to observe surface water extent \cite{torres2012gmes}.
+
+At C-band ($\sim$5.4\,GHz), smooth open water acts like a specular mirror and reflects radar pulses away from the satellite, giving low backscatter values in decibels (dB). Even so, training a segmentation network on single-date SAR images runs into two common problems. First, permanent rivers, fish ponds, radar shadows, and smooth paved areas also look dark in SAR and cause false alarms. Second, many flood mapping studies split tiles randomly across a single scene, which lets overlapping or neighboring tiles appear in both training and test sets and hides how fragile the model is on a new basin \cite{bonafilia2020sen1floods11}.
+
+I built \textbf{FloodLens-BD} to test two concrete questions on real 2024 Bangladeshi flood scenes. First, how much does adding explicit radar-physics channels (pre-flood change and polarization ratio) and terrain cues (DEM elevation and slope) improve flood segmentation under a strict North/South spatial split? Second, what happens when a model trained only on a coastal flash-flood plain (Feni--Cumilla) is applied zero-shot to a heavily inundated wetland basin (Sylhet Haor), and how can normalization be fixed so the physical meaning of SAR decibels is preserved across basins?
+
+\section{Study Areas and Data Pipeline}
+
+All satellite data are streamed directly through \texttt{pystac-client} and \texttt{planetary-computer} from the Microsoft Planetary Computer STAC API (\url{https://planetarycomputer.microsoft.com/api/stac/v1}). No API key or manual bulk download is needed. Using \texttt{rasterio.vrt.WarpedVRT}, every layer is projected onto a common $768 \times 768$ grid in EPSG:4326, covering roughly $33\,\text{km} \times 33\,\text{km}$ at about 43.0\,m per pixel. Table~\ref{tab:aois} lists the bounding boxes and acquisition windows for both study areas.
+
+\begin{table}[!htbp]
+\centering
+\caption{Study areas and STAC data windows used in FloodLens-BD.}
+\label{tab:aois}
+\begin{tabularx}{\linewidth}{lXX}
+\toprule
+\textbf{Property} & \textbf{Feni--Cumilla} & \textbf{Sylhet Haor} \\
+\midrule
+Event & Flash flood (Aug 2024) & Haor flood (Jun 2024) \\
+BBox (lon, lat) & $[91.22, 22.88,$ $91.55, 23.18]$ & $[91.35, 24.80,$ $91.68, 25.10]$ \\
+Pre-flood & 2024-07-01 to 2024-08-10 & 2024-04-01 to 2024-05-15 \\
+Flood & 2024-08-20 to 2024-09-05 & 2024-06-15 to 2024-07-05 \\
+Scenes & 4 pre, 4 flood, 2 DEM, 1 WC & 4 pre, 4 flood, 2 DEM, 1 WC \\
+Role & Train (N) / Test (S) & Zero-shot test only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+For both pre-flood and flood periods, up to four Sentinel-1 RTC scenes (\texttt{sentinel-1-rtc}) are averaged pixel-wise in linear power before converting to decibels. Topography comes from the Copernicus GLO-30 DEM (\texttt{cop-dem-glo-30}) \cite{copernicus_dem}, and land cover comes from ESA WorldCover 10\,m (2021) \cite{zanaga2022esa} using nearest-neighbor resampling so discrete class IDs (Class~40 cropland, Class~50 built-up, Class~80 permanent water) remain intact.
+
+\section{Methods}
+
+\subsection{SAR Physics and Terrain Features}
+Linear SAR backscatter $\sigma^0_{\text{lin}}$ is converted to decibels with a floor of $\epsilon = 10^{-6}$:
+\begin{equation}
+  \sigma^0_{\text{dB}} = 10 \log_{10}\!\left(\max(\sigma^0_{\text{lin}}, \epsilon)\right).
+\end{equation}
+To limit extreme speckle outliers, I clip $\text{VV}_{\text{dB}}$ to $[-30, 5]$\,dB and $\text{VH}_{\text{dB}}$ to $[-35, 0]$\,dB. From the pre-flood and flood composites, I compute the cross-polarization ratio $R_{\text{pol}} = \text{VH}_{\text{fld}} - \text{VV}_{\text{fld}}$ (clipped to $[-20, 5]$\,dB), which helps separate open water from urban double-bounce and vegetation, and the temporal backscatter drops:
+\begin{equation}
+  \Delta\text{VV} = \text{VV}_{\text{fld}} - \text{VV}_{\text{pre}}, \qquad
+  \Delta\text{VH} = \text{VH}_{\text{fld}} - \text{VH}_{\text{pre}},
+\end{equation}
+clipped to $[-15, 15]$\,dB. Newly inundated pixels show a clear negative $\Delta\text{VV}$, whereas permanent ponds stay dark in both windows.
+
+From the DEM $z(x,y)$ at grid spacing $\Delta s = 43.0$\,m, I compute terrain slope $\theta$ in degrees and a simple local relative elevation (HAND proxy) $\Delta h$ by subtracting a $31\times 31$ neighborhood mean $\bar{z}_{31}$:
+\begin{equation}
+  \theta = \frac{180}{\pi}\arctan\!\sqrt{\left(\frac{\partial z}{\partial x}\right)^2 + \left(\frac{\partial z}{\partial y}\right)^2}, \quad
+  \Delta h = z - \bar{z}_{31},
+\end{equation}
+clipped to $\theta \in [0^\circ, 45^\circ]$ and $\Delta h \in [-20, 20]$\,m.
+
+\subsection{Reference Mask, Spatial Split, and Model}
+Because cloud-free optical ground truth was not available during the August 2024 peak flood, I generated a physics-based reference mask for new floodwater:
+\begin{equation}
+\begin{aligned}
+  M_{\text{ref}} = \mathbb{I}\Bigl[&(\text{VV}_{\text{fld}} < -14\,\text{dB}) \wedge (\Delta\text{VV} < -2.5\,\text{dB}) \\
+  &\wedge (\theta < 10^\circ) \wedge (\text{WC} \neq 80)\Bigr].
+\end{aligned}
+\end{equation}
+On Feni--Cumilla, this mask flags 27,618 pixels (4.68\% of the scene, or 51.07\,km$^2$).
+
+To avoid spatial leakage between training and evaluation, I split the Feni--Cumilla grid horizontally at row 522 ($\text{split\_ratio} = 0.68$). Slicing $128\times 128$ tiles with stride 64 gives 77 North training tiles ($y + 128 \le 522$) and 22 South test tiles ($y \ge 522$) with zero pixel overlap.
+
+Every variant uses the same compact PyTorch U-Net (\texttt{MiniUNet}) \cite{ronneberger2015unet} with base width 24 ($24 \to 48 \to 96 \to 48 \to 24$), two $3\times 3$ Conv--BatchNorm--ReLU layers per block, max-pooling, transposed-convolution upsampling with skip connections, and a $1\times 1$ output layer. Training uses AdamW ($\text{lr}=1.5\times 10^{-3}$, weight decay $10^{-4}$, batch size 8, seed 42) and a 50/50 sum of BCE-with-logits and soft Dice loss:
+\begin{equation}
+  \mathcal{L} = 0.5\,\mathcal{L}_{\text{BCE}}(\hat{y}, y) + 0.5\left(1 - \frac{2\sum \sigma(\hat{y})y + 1}{\sum \sigma(\hat{y}) + \sum y + 1}\right).
+\end{equation}
+The three in-domain ablation models train for 18 epochs; the fixed-scaling model trains for 20 epochs.
+
+\section{In-Domain Ablation and Impact Audit}
+
+\subsection{Three-Model Ablation on Feni--Cumilla}
+I compared three input configurations on the held-out Feni--Cumilla South block using standard per-scene Z-score normalization: (1) \textbf{Pure-SAR (2ch)} using only flood-date $\text{VV}_{\text{fld}}$ and $\text{VH}_{\text{fld}}$; (2) \textbf{Bi-Temporal SAR (4ch)} adding pre-flood $\text{VV}_{\text{pre}}$ and $\text{VH}_{\text{pre}}$; and (3) \textbf{Physics-Guided (8ch)} adding $R_{\text{pol}}$, $\Delta\text{VV}$, DEM $z$, and slope $\theta$.
+
+\begin{table}[!htbp]
+\centering
+\caption{North/South spatial-block ablation on Feni--Cumilla (August 2024). Values are percentages (\%).}
+\label{tab:ablation}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{IoU} & \textbf{F1} & \textbf{Prec.} & \textbf{Rec.} & \textbf{Urban FPR} \\
+\midrule
+Pure-SAR Baseline (2ch) & 38.80 & 55.91 & 38.94 & 99.10 & 0.00 \\
+Bi-Temporal SAR (4ch) & 65.26 & 78.98 & 65.91 & 98.52 & 0.04 \\
+Physics-Guided (8ch) & \textbf{79.12} & \textbf{88.35} & \textbf{81.69} & 96.19 & \textbf{0.00} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig1_ablation_map.png}
+  \caption{Feni--Cumilla August 2024 outputs: Sentinel-1 VV flood backscatter (dB), Copernicus 30\,m DEM, 8-channel predicted flood mask, and spatial-block IoU across the 2ch, 4ch, and 8ch U-Net variants.}
+  \label{fig:ablation}
+\end{figure*}
+
+As shown in Table~\ref{tab:ablation} and Figure~\ref{fig:ablation}, the 2-channel baseline catches almost all flooded pixels (99.10\% recall) but produces too many false positives (38.94\% precision, 38.80\% IoU). Adding pre-flood SAR raises IoU to 65.26\%, and adding the radar-physics and terrain channels pushes precision to 81.69\% and IoU to 79.12\% (88.35\% F1) with 0.00\% false-positive rate on ESA WorldCover built-up pixels (Class~50).
+
+\subsection{Land-Cover and OpenStreetMap Audit}
+Applying the 8-channel model across the full $768\times 768$ Feni--Cumilla grid predicts 57.76\,km$^2$ (5,775.5\,ha) of flooding. Intersecting this mask with ESA WorldCover shows that 5,701.6\,ha (98.7\%) is cropland (Class~40), while only 0.2\,ha falls on dense built-up pixels (Class~50). The low built-up figure reflects both the agricultural layout of the region and the known limitation of C-band SAR in dense urban streets, where building walls create strong double-bounce returns.
+
+I also queried OpenStreetMap for schools, colleges, clinics, and hospitals inside the bounding box. The default \texttt{overpass-api.de} endpoint returned HTTP 406 and \texttt{overpass.kumi.systems} timed out, so I switched to the \texttt{maps.mail.ru} Overpass mirror, which returned 92 mapped facilities (60 schools, 18 hospitals, 11 colleges, and 3 clinics). Checking a $7\times 7$ pixel window ($\approx 300\,\text{m} \times 300\,\text{m}$) around each coordinate at a 15\% local flood threshold flagged 0 facilities as at-risk. In Feni--Cumilla, public buildings generally sit on raised town centers and main road embankments above the surrounding flooded paddy fields.
+
+\section{Cross-Basin Collapse and Fixed Physical Scaling}
+
+Next, I tested all three Feni-trained models directly on the June 2024 Sylhet--Sunamganj Haor flood without any retraining. Under per-scene Z-score normalization, every model failed (Table~\ref{tab:domain_shift}). Pure-SAR dropped to 4.24\% IoU, Bi-Temporal SAR dropped to 3.32\%, and the 8-channel model collapsed to 0.06\% IoU (0.06\% recall, 81.82\% precision).
+
+Checking the normalized inputs explains why this happened. Per-scene Z-scoring maps each channel via $\tilde{x} = (x - \mu_{\text{scene}})/\sigma_{\text{scene}}$. In Feni--Cumilla, only 4.68\% of the scene is flooded, so $\mu_{\text{scene}}(\text{VV}_{\text{fld}})$ is close to dry-land backscatter and a $-14$\,dB water pixel gets a strongly negative Z-score. In Sylhet, large portions of the Haor basin are underwater at once, pulling $\mu_{\text{scene}}(\text{VV}_{\text{fld}})$ much lower. As a result, a genuinely flooded $-16$\,dB pixel lands near $\tilde{x} \approx 0$ and looks like dry land to a network trained on Feni's Z-scores.
+
+To keep the physical units consistent across basins, I replaced per-scene Z-scoring with deterministic fixed physical scaling using constant offsets and divisors:
+\begin{align}
+  c_0 &= \frac{\text{VV}_{\text{fld}} + 15}{10}, &
+  c_1 &= \frac{\text{VH}_{\text{fld}} + 20}{10}, &
+  c_2 &= \frac{\text{VV}_{\text{pre}} + 15}{10}, \\
+  c_3 &= \frac{R_{\text{pol}} + 7}{5}, &
+  c_4 &= \frac{\Delta\text{VV}}{5}, &
+  c_5 &= \frac{\Delta\text{VH}}{5}, \\
+  c_6 &= \frac{\Delta h}{10}, &
+  c_7 &= \frac{\theta}{15}.
+\end{align}
+Here I also swapped raw DEM elevation $z$ for local relative elevation $\Delta h$ so the model cannot rely on absolute height above sea level when moving from coastal Feni to inland Sylhet.
+
+\begin{table}[!htbp]
+\centering
+\caption{Zero-shot Sylhet Haor results (trained on Feni North only) and in-domain Feni South comparison (all values in \%).}
+\label{tab:domain_shift}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Test Basin} & \textbf{Model / Scaling} & \textbf{IoU} & \textbf{F1} & \textbf{Prec.} & \textbf{Rec.} & \textbf{Urban FPR} \\
+\midrule
+Sylhet (Zero-Shot) & Pure-SAR 2ch (Z-Score) & 4.24 & 8.13 & 97.48 & 4.24 & 0.00 \\
+Sylhet (Zero-Shot) & Bi-Temp 4ch (Z-Score) & 3.32 & 6.43 & 97.50 & 3.33 & 0.20 \\
+Sylhet (Zero-Shot) & Physics 8ch (Z-Score) & 0.06 & 0.13 & 81.82 & 0.06 & 0.10 \\
+Sylhet (Zero-Shot) & Fixed Physical (8ch) & \textbf{80.73} & \textbf{89.34} & \textbf{80.74} & \textbf{99.99} & 3.23 \\
+\midrule
+Feni (In-Domain) & Physics 8ch (Z-Score) & 79.12 & 88.35 & 81.69 & 96.19 & 0.00 \\
+Feni (In-Domain) & Fixed Physical (8ch) & 69.32 & 81.88 & 69.76 & 99.10 & 0.00 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[!htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{fig2_domain_shift.png}
+  \caption{(a) Comparison of per-scene Z-scoring and fixed physical scaling on in-domain Feni--Cumilla and zero-shot Sylhet Haor transfer. (b) Breakdown of Sylhet zero-shot metrics showing recall recovery from 0.06\% to 99.99\%.}
+  \label{fig:domain_shift}
+\end{figure*}
+
+With fixed physical scaling, the Feni-trained 8-channel model jumped from 0.06\% to 80.73\% IoU (89.34\% F1, 99.99\% recall) on Sylhet with no retraining (Table~\ref{tab:domain_shift}, Figure~\ref{fig:domain_shift}). There is a clear trade-off, though: in-domain Feni South IoU drops from 79.12\% to 69.32\% (still at 0.00\% urban FPR), and Sylhet urban FPR increases to 3.23\%. Per-scene normalization adapts tightly to one scene's statistics, while fixed physical scaling gives up some in-domain sharpness in exchange for cross-basin stability.
+
+\section{Limitations}
+
+Several limitations apply to this study. First, because monsoon clouds prevented optical validation during the August 2024 peak flood, the training and evaluation masks are derived from physics thresholds rather than manual photo-interpretation; testing the same scaling approach on hand-labeled benchmarks such as Sen1Floods11 \cite{bonafilia2020sen1floods11} is an important next step. Second, resampling to 43.0\,m/pixel keeps notebook runtimes practical on a single GPU, but blurs narrow roads and urban alleys where C-band double-bounce already hides street-level water. Third, OpenStreetMap coverage in rural Bangladesh is incomplete, so official local GIS records (such as LGED) would give a more thorough infrastructure count. Finally, training jointly on tiles from multiple basins under fixed physical scaling could likely recover the 9.80\,pp in-domain Feni gap while keeping urban false positives low.
+
+\section{Conclusion}
+
+Adding bi-temporal radar-physics descriptors and Copernicus terrain features to a lightweight U-Net raises strict spatial-split flood IoU on Feni--Cumilla from 38.80\% to 79.12\%. Testing the same model zero-shot on the Sylhet Haor basin shows that per-scene Z-score normalization breaks physical decibel calibration when scene flood fraction changes, collapsing IoU to 0.06\%. Switching to fixed physical scaling restores zero-shot Sylhet IoU to 80.73\% (+80.67\,pp) without retraining. All code, Kaggle notebooks, output CSV/JSON files, and an interactive Folium map are available in the project repository under the MIT license.
+
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{torres2012gmes}
+R.~Torres et al., ``GMES Sentinel-1 mission,'' \emph{Remote Sensing of Environment}, vol.~120, pp.~9--24, 2012.
+
+\bibitem{ronneberger2015unet}
+O.~Ronneberger, P.~Fischer, and T.~Brox, ``U-Net: Convolutional networks for biomedical image segmentation,'' in \emph{Proc.\ MICCAI}, pp.~234--241, 2015.
+
+\bibitem{bonafilia2020sen1floods11}
+D.~Bonafilia, B.~Tellman, T.~Anderson, and E.~Issenberg, ``Sen1Floods11: A georeferenced dataset to train and test deep learning flood algorithms for Sentinel-1,'' in \emph{Proc.\ IEEE/CVF CVPR Workshops}, pp.~210--211, 2020.
+
+\bibitem{zanaga2022esa}
+D.~Zanaga et al., ``ESA WorldCover 10\,m 2021 v200,'' Zenodo, 2022.
+
+\bibitem{copernicus_dem}
+European Space Agency (ESA), ``Copernicus DEM --- Global and European Digital Elevation Model (GLO-30),'' accessed via Microsoft Planetary Computer STAC API (\url{https://planetarycomputer.microsoft.com/api/stac/v1}), 2024.
+\end{thebibliography}
+
+\end{document}
