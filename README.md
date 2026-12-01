@@ -91,5 +91,7 @@ To reproduce all experiments end-to-end on Kaggle (free T4 GPU, ~5 minutes):
 Released under the [MIT License](LICENSE).
 
 ## Citation
-If you use FloodLens-BD in your research, please cite:
-- **DOI:** [10.5281/zenodo.24690530](https://doi.org/10.5281/zenodo.24690530)
+
+If you use GONIT-PROOF or BanglaProcessBench in your work, please cite:
+
+- **DOI:** [10.5281/zenodo.24725248](https://doi.org/10.5281/zenodo.24725248)
