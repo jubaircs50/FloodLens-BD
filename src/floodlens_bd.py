@@ -1,17 +1,5 @@
-"""FloodLens-BD: Physics-Guided SAR Flood Segmentation & Impact Audit Engine.
+"""SAR backscatter, terrain feature stack, spatial split, and impact utilities for FloodLens-BD."""
 
-Research contributions:
-1. Real Sentinel-1 RTC (VV/VH) + Copernicus 30m DEM + ESA WorldCover 10m
-   streaming via Microsoft Planetary Computer STAC API (no login/API key).
-2. Radar-physics feature engineering: dB backscatter, VH-VV polarization ratio,
-   temporal log-ratio (Delta VV / Delta VH), elevation, slope, and local
-   relative elevation (HAND proxy).
-3. Strictly leak-free North/South Spatial Block Split for PyTorch U-Net
-   3-model ablation (Pure-SAR 2ch vs BiTemporal 4ch vs Physics-Guided 8ch).
-4. Automated Bangladeshi cropland (WorldCover Class 40), built-up urban
-   (Class 50), and OpenStreetMap critical infrastructure (hospitals/schools)
-   flood impact audit.
-"""
 from __future__ import annotations
 
 import json

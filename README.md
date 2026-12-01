@@ -1,91 +1,71 @@
-# FloodLens-BD: Physics-Guided SAR Flood Segmentation & Cross-Basin Generalization in Bangladesh
+# FloodLens-BD
 
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-Deep%20Learning-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![Data: Planetary Computer](https://img.shields.io/badge/STAC-Microsoft%20Planetary%20Computer-0078D4)](https://planetarycomputer.microsoft.com/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24690530.svg)](https://doi.org/10.5281/zenodo.24690530)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**FloodLens-BD** is a physics-guided remote sensing and computer vision research pipeline for flood extent mapping and humanitarian impact auditing in Bangladesh using **Sentinel-1 SAR (RTC VV/VH)**, **Copernicus 30m DEM**, **ESA WorldCover 10m**, and **OpenStreetMap** infrastructure data.
+Sentinel-1 SAR flood mapping, spatial-block ablation, and cross-basin domain-shift analysis for the 2024 Bangladesh floods (Feni-Cumilla and Sylhet-Sunamganj).
 
-Beyond standard single-date SAR U-Net baselines, this study demonstrates two core empirical findings on the **August 2024 Feni–Cumilla flash flood** and **June 2024 Sylhet–Sunamganj haor flood**:
+- **Author:** Md Jubair Alam
+- **Interactive Flood Map:** [https://jubaircs50.github.io/FloodLens-BD/](https://jubaircs50.github.io/FloodLens-BD/)
+- **Preprint PDF:** [paper/FloodLens_BD_Preprint.pdf](paper/FloodLens_BD_Preprint.pdf)
 
-1. **Physics-Guided Feature Engineering (+40.32 pp IoU):** Injecting microwave backscatter physics ($\sigma^0_{VV}, \sigma^0_{VH}$, polarization ratio $\text{VH}-\text{VV}$, temporal drop $\Delta\sigma^0_{VV}$) and topographic hydrology (DEM elevation & slope) lifts North/South spatial-block IoU from **38.80%** (Pure-SAR 2ch) to **79.12%** (Physics-Guided 8ch) with **0.00% Urban FPR**.
-2. **Cross-Basin Domain Shift Discovery & Fix (+80.67 pp Zero-Shot IoU):** Standard per-scene Z-score normalization collapses zero-shot generalization when transferring from a coastal plain (Feni, ~5% flooded) to a heavily inundated wetland basin (Sylhet Haor) (**IoU = 0.06%**), because scene-level mean shifts destroy absolute decibel (dB) backscatter physics. Replacing per-scene Z-scoring with **Fixed Physical Scaling** restores zero-shot Sylhet generalization to **80.73% IoU / 89.34% F1** with zero retraining.
+![Feni-Cumilla 4-panel ablation map](results/figures/floodlens_bd_ablation_map.png)
 
-![FloodLens-BD 4-Panel Ablation and Flood Map](results/figures/floodlens_bd_ablation_map.png)
+## Overview
 
----
+During monsoon floods in Bangladesh, optical satellites are blocked by clouds, so C-band SAR (Sentinel-1) is needed to see surface water. In this project, I stream Sentinel-1 RTC (VV/VH), Copernicus 30m DEM, and ESA WorldCover 10m layers directly from the Microsoft Planetary Computer STAC API (no API key required) and train a compact PyTorch U-Net (`MiniUNet`) under a strict North-train / South-test spatial split.
 
-## Key Results
+## Main Results
 
-### 1. In-Domain Spatial-Block Ablation — Feni–Cumilla, Bangladesh (Aug 2024)
-*Strict North (train, 77 tiles) / South (test, 22 tiles) split with zero spatial overlap.*
+### 1. Spatial-Block Ablation (Feni-Cumilla, Aug 2024)
 
-| Model | Channels | IoU (%) | F1-Score (%) | Precision (%) | Recall (%) | Urban FPR (%) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Pure-SAR Baseline (`VV_fld, VH_fld`) | 2 | 38.80 | 55.91 | 38.94 | 99.10 | 0.00 |
-| BiTemporal SAR (`Pre + Flood VV/VH`) | 4 | 65.26 | 78.98 | 65.91 | 98.52 | 0.04 |
-| **FloodLens-BD Physics-Guided** | **8** | **79.12** | **88.35** | **81.69** | **96.19** | **0.00** |
+Trained on 77 North tiles and tested on 22 non-overlapping South tiles (per-scene Z-score normalization):
 
-### 2. Zero-Shot Cross-Basin Generalization — Trained on Feni North → Tested on Sylhet–Sunamganj (June 2024)
+| Model | IoU (%) | F1 (%) | Precision (%) | Recall (%) | Urban FPR (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Pure-SAR Baseline (2ch) | 38.80 | 55.91 | 38.94 | 99.10 | 0.00 |
+| Bi-Temporal SAR (4ch) | 65.26 | 78.98 | 65.91 | 98.52 | 0.04 |
+| Physics-Guided (8ch) | **79.12** | **88.35** | **81.69** | 96.19 | **0.00** |
 
-| Normalization Strategy (8ch Physics-Guided U-Net) | Evaluation Basin | IoU (%) | F1-Score (%) | Precision (%) | Recall (%) |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| Per-Scene Z-Score (Standard ML) | Sylhet (Zero-Shot) | 0.06 | 0.13 | 81.82 | 0.06 |
-| **Fixed Physical Scaling (FloodLens-BD)** | **Sylhet (Zero-Shot)** | **80.73** | **89.34** | **80.74** | **99.99** |
-| Fixed Physical Scaling (FloodLens-BD) | Feni South (In-Domain) | 69.32 | 81.88 | 69.76 | 99.10 |
+### 2. Zero-Shot Cross-Basin Test (Feni North -> Sylhet Haor, Jun 2024)
 
-### 3. Humanitarian & Land-Cover Impact Audit (Feni–Cumilla AOI)
-- **Newly Flooded Area:** **57.76 km²** (5,775.5 hectares) within the 33 km × 33 km AOI (`[91.22, 22.88, 91.55, 23.18]`).
-- **Agricultural Cropland Affected (ESA WorldCover Class 40):** **5,701.6 hectares (98.7%)**.
-- **Critical Infrastructure Audited (OpenStreetMap):** **92 facilities** (60 schools, 18 hospitals, 11 colleges, 3 clinics).
+When I ran the Feni-trained models directly on the June 2024 Sylhet-Sunamganj Haor flood without retraining, per-scene Z-score normalization collapsed because widespread Haor flooding shifted the scene mean backscatter. Switching to fixed physical scaling in decibel and relative-elevation units fixed the collapse:
 
----
+| Test Basin | Model / Scaling | IoU (%) | F1 (%) | Precision (%) | Recall (%) | Urban FPR (%) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| Sylhet (Zero-Shot) | Pure-SAR 2ch (Z-Score) | 4.24 | 8.13 | 97.48 | 4.24 | 0.00 |
+| Sylhet (Zero-Shot) | Bi-Temp 4ch (Z-Score) | 3.32 | 6.43 | 97.50 | 3.33 | 0.20 |
+| Sylhet (Zero-Shot) | Physics 8ch (Z-Score) | 0.06 | 0.13 | 81.82 | 0.06 | 0.10 |
+| Sylhet (Zero-Shot) | **Fixed Physical (8ch)** | **80.73** | **89.34** | **80.74** | **99.99** | 3.23 |
+| Feni (In-Domain) | Fixed Physical (8ch) | 69.32 | 81.88 | 69.76 | 99.10 | 0.00 |
 
-## Repository Structure
+### 3. Land-Cover & OpenStreetMap Audit (Feni-Cumilla)
 
-```text
-FloodLens-BD/
-├── README.md
-├── LICENSE
-├── .gitignore
-├── requirements.txt
-├── src/
-│   └── floodlens_bd.py                        # Core SAR physics, spatial tiling & evaluation module
-├── notebooks/
-│   └── FloodLens_BD_PhysicsGuided_Kaggle.ipynb # Complete executed Kaggle GPU pipeline
-├── results/
-│   ├── floodlens_summary.json                 # Feni-Cumilla ablation & land-cover impact
-│   ├── cross_region_sylhet_results.json       # Z-score cross-basin failure & OSM audit
-│   ├── physics_invariant_generalization.json  # Fixed Physical Scaling breakthrough
-│   └── figures/
-│       └── floodlens_bd_ablation_map.png      # 4-panel Sentinel-1 / DEM / Flood / Ablation figure
-└── docs/
-    └── index.html                             # Interactive Folium flood map (GitHub Pages)
-```
+- Predicted flooded area: **57.76 km²** (5,775.5 ha), of which **5,701.6 ha (98.7%)** is cropland (ESA WorldCover Class 40) and **0.2 ha** is built-up (Class 50).
+- OpenStreetMap Overpass audit: **92 mapped facilities** (60 schools, 18 hospitals, 11 colleges, 3 clinics), with **0 flagged at-risk** at a 15% local flood-fraction threshold.
 
----
+## Files
 
-## Reproducibility & Quickstart
+- `src/floodlens_bd.py` - SAR backscatter, DEM slope/HAND proxy, spatial split, and metric functions
+- `notebooks/FloodLens_BD_PhysicsGuided_Kaggle.ipynb` - full Kaggle GPU notebook (Cells 1-10)
+- `results/` - CSV/JSON metrics, OSM facility list, and figures
+- `docs/index.html` - interactive Folium flood map (GitHub Pages)
+- `paper/FloodLens_BD_Preprint.pdf` - 4-page technical report
 
-All satellite layers (**Sentinel-1 RTC**, **Copernicus GLO-30 DEM**, **ESA WorldCover 10m**) are streamed directly from the **Microsoft Planetary Computer STAC API** with zero API keys or authentication required.
+## Quick Start
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/FloodLens-BD.git
-cd FloodLens-BD
 pip install -r requirements.txt
 ```
 
-To reproduce all experiments end-to-end on Kaggle (free T4 GPU, ~5 minutes):
-1. Import `notebooks/FloodLens_BD_PhysicsGuided_Kaggle.ipynb` into Kaggle.
-2. Enable **Settings → Internet = On** and **Accelerator = GPU T4**.
-3. Run all cells from top to bottom.
-
----
-
-## Limitations & Future Work
-- **Reference Mask Circularity:** Because cloud cover prevented cloud-free optical Sentinel-2 acquisitions during peak monsoon inundation, the reference flood masks were derived from dual-polarization SAR change physics ($\sigma^0_{VV}, \Delta\sigma^0_{VV}$, slope, and WorldCover permanent-water exclusion). Future work will benchmark against manually delineated or high-resolution optical flood inventories.
-- **Urban Double-Bounce:** C-band SAR backscatter in dense urban cores can exhibit double-bounce enhancement; integrating interferometric coherence is a promising next step.
+Open `notebooks/FloodLens_BD_PhysicsGuided_Kaggle.ipynb` on Kaggle (T4 GPU) or locally to reproduce all runs.
 
 ## License
-Released under the [MIT License](LICENSE).
+
+MIT License. See [LICENSE](LICENSE).
+
+## Citation
+
+If you use FloodLens-BD in your work, please cite:
+
+- **DOI:** [10.5281/zenodo.24690530](https://doi.org/10.5281/zenodo.24690530)
